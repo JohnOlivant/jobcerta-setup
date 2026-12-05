@@ -67,16 +67,23 @@ export async function createFirm(db, apps, actor, input) {
   return getFirm(db, firm.id);
 }
 
-/** Registers (or re-tries registering) the firm with each app on its plan, then gives the owner a sign-in. */
+// The owner's role in each app on the sign-in. Finance has no "admin": its top role is director.
+const OWNER_ROLE = {finance: 'director'};
+
+/**
+ * Registers (or re-tries registering) the firm with each app on its plan, then gives the owner a sign-in.
+ * Mi Timesheet goes first: HR keeps its firms in step with the timesheet's and refuses a firm the timesheet lacks.
+ */
 export async function registerApps(db, apps, actor, firmId) {
   const firm = await firmRow(db, firmId);
-  for (const app of [...firm.apps, 'signin']) {
+  const order = [...firm.apps].sort((a, b) => (a === 'timesheet' ? -1 : 0) - (b === 'timesheet' ? -1 : 0));
+  for (const app of [...order, 'signin']) {
     const {rows: [done]} = await db.query('SELECT registered_at FROM setup.firm_apps WHERE firm_id=$1 AND app=$2', [firmId, app]);
     if (done?.registered_at) continue;
     let error = null;
     try {
       if (app === 'signin') {
-        for (const a of firm.apps) await apps.signin.provision(firmId, {email: firm.owner_email, displayName: firm.name, app: a, role: 'admin', tenantName: firm.name});
+        for (const a of firm.apps) await apps.signin.provision(firmId, {email: firm.owner_email, displayName: firm.name, app: a, role: OWNER_ROLE[a] ?? 'admin', tenantName: firm.name});
       } else {
         await apps.registerFirm(app, firm);
       }
@@ -552,6 +559,11 @@ export async function readiness(db, apps, firmId) {
   add('holiday', 'Opening holiday balance for every PAYE employee', 'HR', 'block',
     committedPeople.filter((r) => ['paye', 'apprentice'].includes(r.data.fields.engagement_type) && r.data.fields.holiday_balance === undefined).map((r) => r.label),
     'All loaded.');
+  // A login made by Setup has no password until someone gives it one (invitation emails come later).
+  let awaiting = [];
+  try { awaiting = (await apps.signin.readBack(firmId)).filter((a) => a.needsPassword).map((a) => a.email); } catch { /* the copies check reports it */ }
+  add('logins_password', 'Logins waiting for a first password (give each a temporary password: Reset password on the sign-in setup page)', 'Sign-in', 'warn', awaiting,
+    'Every login has a password.');
   add('catch_up', 'Catch-up tasks for imported staff', 'HR', 'info',
     committedPeople.filter((r) => r.data.catchUp.length).map((r) => `${r.label}: ${r.data.catchUp.length} task${r.data.catchUp.length === 1 ? '' : 's'}`),
     'None.');

@@ -31,6 +31,9 @@ function client(app, baseUrl, serviceKey, fetchImpl = globalThis.fetch) {
 }
 
 const missing = (app) => async () => { const e = new Error(`${app} is not connected to Setup (set its URL and service key).`); e.status = 503; throw e; };
+// The sign-in service's own app ids. HR has no entry: HR people sign in to Mi Timesheet, and HR's office users are added in HR.
+const SIGNIN_APP = {timesheet: 'timesheets', quoting: 'quoting', scheduling: 'scheduling', finance: 'finance', mis: 'mis'};
+const FROM_SIGNIN = Object.fromEntries(Object.entries(SIGNIN_APP).map(([ours, theirs]) => [theirs, ours]));
 const q = (firmId) => `firm=${encodeURIComponent(firmId)}`;
 
 /**
@@ -59,8 +62,14 @@ export function httpApps(env = process.env, fetchImpl) {
       readBack: (firmId) => call('hr')('GET', `/api/setup/readback?${q(firmId)}`),
     },
     signin: {
-      provision: (firmId, body) => call('signin')('POST', '/api/service/setup-provision', {...body, tenantId: firmId}),
-      readBack: async (firmId) => (await call('signin')('GET', `/api/service/setup-accounts?tenant=${encodeURIComponent(firmId)}`)).accounts,
+      async provision(firmId, body) {
+        if (!SIGNIN_APP[body.app]) return {skipped: true};
+        return call('signin')('POST', '/api/service/setup-provision', {...body, app: SIGNIN_APP[body.app], tenantId: firmId});
+      },
+      async readBack(firmId) {
+        const {accounts} = await call('signin')('POST', '/api/service/setup-accounts', {tenantId: firmId});
+        return accounts.map((a) => ({...a, apps: Object.fromEntries(Object.entries(a.apps).map(([app, role]) => [FROM_SIGNIN[app] ?? app, role]))}));
+      },
     },
     quoting: {
       knownPriceItems: async (firmId) => (await call('quoting')('GET', `/api/setup/price-items?${q(firmId)}`)).items,

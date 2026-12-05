@@ -32,7 +32,9 @@ test('create the firm: one firm id, registered with every app, owner gets a sign
     [['hr', true], ['quoting', true], ['scheduling', true], ['signin', true], ['timesheet', true]]);
   for (const app of ['hr', 'timesheet', 'scheduling', 'quoting']) assert.ok(apps._state.firms.get(firmId).apps.has(app));
   const owner = (await apps.signin.readBack(firmId)).find((a) => a.email === 'owner@acme.co.uk');
-  assert.equal(owner.apps.hr, 'admin');
+  // HR is not on the sign-in; the owner is admin in every app that is, and waits for a first password.
+  assert.deepEqual(owner.apps, {timesheet: 'admin', scheduling: 'admin', quoting: 'admin'});
+  assert.equal(owner.needsPassword, true);
 });
 
 test('people: Xero export and template stage as one record each; bank details never stored', async () => {

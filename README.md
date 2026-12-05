@@ -36,6 +36,8 @@ Try it with the stand-in apps:
 
 Production settings: `DATABASE_URL`, `SIGNIN_URL`, `SIGNIN_KEY`, `SETUP_SERVICE_TENANT` (the Jobcerta team's own sign-in tenant: its members can open every firm), and for each app `HR_URL`/`HR_SETUP_KEY`, `QUOTING_URL`/`QUOTING_SETUP_KEY`, `SIGNIN_SETUP_KEY`, plus `TIMESHEET_`, `SCHEDULING_`, `FINANCE_`, `MIS_` URL and key for firm registration. `SETUP_DEV_USER` and `SETUP_APPS=memory` are refused when `NODE_ENV=production`.
 
+Each app holds the same key as its own `SETUP_KEY` setting (HR, Quoting and the sign-in service). Mi Timesheet is registered before HR, because HR refuses a firm the timesheet does not have. See `docs/APP-CONTRACTS.md` for where each app stands.
+
 ## Tests
 
     npm test                       # cleaning, matching, checks, BOM reading (the Davlav sample prices to £26,800)

@@ -62,17 +62,19 @@ export function memoryApps({failOn = {}} = {}) {
     },
 
     signin: {
-      async provision(firmId, {email, displayName, app, role, active = true}) {
+      async provision(firmId, {email, displayName, app, role, active = true, temporaryPassword}) {
         if (failOn.signin === email) throw new Error('Sign-in refused the account.');
+        // As the real sign-in: HR is not one of its apps.
+        if (app === 'hr') return {skipped: true};
         const accts = of(accounts, firmId, () => new Map());
-        const a = accts.get(email) ?? {displayName, apps: {}};
+        const a = accts.get(email) ?? {displayName, apps: {}, needsPassword: typeof temporaryPassword !== 'string'};
         if (active) a.apps[app] = role; else delete a.apps[app];
         const created = !accts.has(email);
         accts.set(email, a);
-        return {accountId: `acct-${email}`, created};
+        return {accountId: `acct-${email}`, created, needsPassword: a.needsPassword};
       },
       async readBack(firmId) {
-        return [...of(accounts, firmId, () => new Map()).entries()].map(([email, a]) => ({email, apps: a.apps}));
+        return [...of(accounts, firmId, () => new Map()).entries()].map(([email, a]) => ({email, displayName: a.displayName, needsPassword: a.needsPassword, apps: a.apps}));
       },
     },
 

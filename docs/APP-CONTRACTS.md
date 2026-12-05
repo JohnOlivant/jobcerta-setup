@@ -1,6 +1,6 @@
 # What Setup needs from each app
 
-Setup never writes into another app's tables. It commits through an import API on each master app, so the app's own rules, audit trail and links to other apps run exactly as they do when someone uses the app. This file is the contract. **None of these endpoints exist yet**: each app needs a small change to add them (see "Changes needed in each app").
+Setup never writes into another app's tables. It commits through an import API on each master app, so the app's own rules, audit trail and links to other apps run exactly as they do when someone uses the app. This file is the contract. The HR, Quoting and sign-in sides are built (see "Where each app stands"); Mi Timesheet, Scheduling, Finance and MIS firm registration are not yet.
 
 Every call carries `Authorization: Bearer <that app's Setup service key>` and the firm id (`?firm=<uuid>`). Bodies and answers are JSON. Errors answer `{error: "plain sentence"}` with a 4xx status; Setup shows the sentence to the customer against the record.
 
@@ -9,6 +9,8 @@ Every call carries `Authorization: Bearer <that app's Setup service key>` and th
 `PUT /api/setup/firm/{firmId}` with `{name, legal_name, vat_number, cis_registered, year_start_month, pay_frequency, owner_email}`.
 
 Creates the firm in the app **using Setup's id as the app's own firm id** (Quoting's `company_id`, the timesheet's `client_id`, HR's `client_id`, Finance and MIS). This is the "one firm id across the suite" decision (5 Dec 2026, MIS gap G5). Repeating it is harmless.
+
+Setup registers **Mi Timesheet first**: HR takes its firms from the timesheet (`integration.clients_v1`) and answers 409 for a firm the timesheet doesn't have yet. Quoting answers `{id, created}`.
 
 ## HR
 
@@ -59,20 +61,25 @@ HR must:
 | `POST /api/setup/kits?firm=` | `{kits: [{setup_ref, name, description, job_type, status: "draft", definition}]}` → `{kits: [{setup_ref, id} or {setup_ref, error}]}` |
 | `GET /api/setup/readback?firm=` | `{items: [{id, code, line_type, rate, rate_confirmed, valid_to, hr_job_titles}], kits: [{id, name, status, lines: [{priceItemId}]}]}` |
 
+Each app checks the key against its own `SETUP_KEY` setting (32+ characters); without it the routes answer 503. Quoting's rates call is all or nothing (one bad item refuses the call with a sentence naming its code); its kits call answers each kit on its own. Kits are made as drafts owned by Quoting's "Jobcerta Setup" account, which can never sign in; Quoting doesn't store `job_type`.
+
 Price items are `quoting.price_items` rows: `code, description, line_type, category, unit, rate, rate_confirmed, valid_from, valid_to, source, raw`. `raw.hr_job_titles` carries the HR job titles each labour rate covers (labour costed by role). `definition` is Quoting's `KitDefinition` (questions and lines; lines name `priceItemId`, never a price). Quoting must refuse to change a kit that is no longer `draft`.
 
 ## Sign-in
 
 | Call | What it does |
 |---|---|
-| `POST /api/service/setup-provision` | `{tenantId, tenantName, email, displayName, app, role, active}`: like `/api/service/provision`, but Setup may name the `app` |
-| `GET /api/service/setup-accounts?tenant=` | `{accounts: [{email, apps: {app: role}}]}` |
+| `POST /api/service/setup-provision` | `{tenantId, tenantName, email, displayName, app, role, active, temporaryPassword}`: like `/api/service/provision`, but Setup may name the `app`. Answers `{accountId, created, needsPassword}` |
+| `POST /api/service/setup-accounts` | `{tenantId}` → `{accounts: [{email, displayName, needsPassword, apps: {app: role}}]}` |
 
-## Changes needed in each app
+The sign-in's key setting is `SETUP_KEY`; Setup's is `SIGNIN_SETUP_KEY`. Both calls are POST, like every `/api/service/` route. The sign-in names apps its own way: Setup's adapter sends `timesheets` for Mi Timesheet and skips HR, which is not on the sign-in. Roles are the app's own: the owner is `admin` everywhere except Finance, where it is `director`. A login Setup makes without a temporary password can't be used until someone gives it one (Reset password on the sign-in setup page, or the app's own Users screen); the readiness report lists those logins. Invitation emails are a later step.
 
-| App | Change |
+## Where each app stands
+
+| App | Status |
 |---|---|
-| HR | Setup import routes above, `setup_ref` on `hr.people`, firm registration |
-| Quoting | Setup import routes above, firm registration with Setup's id as `company_id` |
-| Sign-in | Setup's own service key allowed to provision any app at a firm |
-| Mi Timesheet, Scheduling, Finance, MIS | Firm registration only in this release |
+| HR | Built: [hr-module#14](https://github.com/JohnOlivant/hr-module/pull/14) |
+| Quoting | Built: [sands-quoting#46](https://github.com/JohnOlivant/sands-quoting/pull/46) |
+| Sign-in | Built: [Management-Information-System#11](https://github.com/JohnOlivant/Management-Information-System/pull/11) |
+| Mi Timesheet | Firm registration still to build. Until it is, HR refuses new firms, so people can't load for a brand-new firm |
+| Scheduling, Finance, MIS | Firm registration still to build; Setup records the failure and retries |
