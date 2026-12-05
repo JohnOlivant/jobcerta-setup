@@ -1,0 +1,21 @@
+{
+  "name": "jobcerta-setup",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Jobcerta Setup: load a new customer's data once and populate every Jobcerta app.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "test": "node --test test/*.test.js",
+    "test:integration": "node --test --test-concurrency=1 test/integration.js",
+    "purge": "node --env-file-if-exists=.env src/purge.js"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "jszip": "^3.10.2",
+    "pg": "^8.16.3"
+  }
+}
